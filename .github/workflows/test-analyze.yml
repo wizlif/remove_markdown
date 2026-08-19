@@ -28,8 +28,6 @@ jobs:
     name: Analyze and test (stable)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     steps:
       - name: Fetch code from repository
         uses: actions/checkout@v5
@@ -49,13 +47,13 @@ jobs:
           dart pub global run coverage:format_coverage \
             --packages=.dart_tool/package_config.json \
             --report-on=lib --lcov -o ./coverage/lcov.info -i ./coverage
-      # Codecov rejects tokenless uploads, and forks never see the secret.
-      # Skip the upload in those cases instead of failing the whole run.
+      # Tokenless uploads are enabled for this public repo, so no secret is
+      # needed and fork pull requests upload too. The input is still honoured
+      # if a CODECOV_TOKEN is ever added.
       - name: Upload coverage to Codecov
-        if: env.CODECOV_TOKEN != ''
         uses: codecov/codecov-action@v5
         with:
-          token: ${{ env.CODECOV_TOKEN }}
+          token: ${{ secrets.CODECOV_TOKEN }}
           files: ./coverage/lcov.info
           fail_ci_if_error: true
           verbose: true
