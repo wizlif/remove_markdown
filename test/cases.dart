@@ -159,4 +159,61 @@ Item 1
 Item 2
 Item 3''',
   ),
+  MarkdownTestsCases(
+    title: 'Nested emphasis',
+    markdown: '''
+**_test_**
+
+_**test**_
+
+***2024***
+
+___test___
+
+The year ***2024*** was **_a_** good one.''',
+    expectedResult: '''
+test
+
+test
+
+2024
+
+test
+
+The year 2024 was a good one.''',
+  ),
+  MarkdownTestsCases(
+    title: 'Emphasis inside list items',
+    markdown: '''
+**Factors that Could Mitigate the Risk:**
+*   **Strong Domestic Economy:** A strong economy is resilient.
+*   **Diversified Trade Relationships:** Less vulnerable to policy changes.
+1.  **Numbered:** Also works.''',
+    expectedResult: '''
+Factors that Could Mitigate the Risk:
+Strong Domestic Economy: A strong economy is resilient.
+Diversified Trade Relationships: Less vulnerable to policy changes.
+Numbered: Also works.''',
+  ),
+  MarkdownTestsCases(
+    title: 'Thematic breaks',
+    markdown: '''
+Above the break
+
+***
+
+Between the breaks
+
+- - -
+
+___
+
+Below the breaks''',
+    expectedResult: '''
+Above the break
+
+Between the breaks
+
+Below the breaks''',
+  ),
 ];

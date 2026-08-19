@@ -29,8 +29,11 @@ extension RemoveMarkdown on String {
     List<String> htmlTagsToSkip = const [],
     bool abbr = true,
   }) {
+    // Thematic breaks: three or more of the *same* marker on a line of their
+    // own. Matching a mix of markers would eat leading emphasis (`**_x_**`)
+    // and bullets followed by bold text (`*   **x**`).
     var output = replaceAll(
-      RegExp(r'^(-\s*?|\*\s*?|_\s*?){3,}\s*', multiLine: true),
+      RegExp(r'^[ \t]{0,3}([-*_])[ \t]*(?:\1[ \t]*){2,}$\s*', multiLine: true),
       '',
     );
 
