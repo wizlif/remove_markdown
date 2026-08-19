@@ -1,5 +1,5 @@
 # ==================================================
-# This is the main worflow for testing and analyzing
+# This is the main workflow for testing and analyzing
 # the code.
 # ==================================================
 
@@ -7,33 +7,70 @@ name: CI
 
 on:
   pull_request:
-    types: [opened, synchronize]
-    branches: 
+    types: [opened, synchronize, reopened]
+    branches:
+      - master
+  push:
+    branches:
       - master
   workflow_dispatch:
 
+# A superseded run tells us nothing, and runner minutes are metered.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
 jobs:
   analyze:
+    name: Analyze and test (stable)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Fetch code from repository
-        uses: actions/checkout@v3
-      - run: rm -rf example
+        uses: actions/checkout@v5
+      # The example is a Flutter app; the Dart-only SDK below cannot resolve it.
+      - name: Drop the Flutter example
+        run: rm -rf example
       - uses: dart-lang/setup-dart@v1
         with:
-          sdk: 2.19.1
+          sdk: stable
       - run: dart pub get
       - run: dart format --output=none --set-exit-if-changed .
       - run: dart analyze
-      - name: Run test and generate coverrage
+      - name: Run tests and generate coverage
         run: |
           dart test --coverage=./coverage
           dart pub global activate coverage
-          dart pub global run coverage:format_coverage --packages=.dart_tool/package_config.json --report-on=lib --lcov -o ./coverage/lcov.info -i ./coverage
-      - name: Upload coverage to codecov
-        uses: codecov/codecov-action@v3
+          dart pub global run coverage:format_coverage \
+            --packages=.dart_tool/package_config.json \
+            --report-on=lib --lcov -o ./coverage/lcov.info -i ./coverage
+      # Tokenless uploads are enabled for this public repo, so no secret is
+      # needed and fork pull requests upload too. The input is still honoured
+      # if a CODECOV_TOKEN is ever added.
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v5
         with:
-          verbose: true
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./coverage/lcov.info
           fail_ci_if_error: true
-          file: ./coverage/lcov.info
+          verbose: true
+
+  compat:
+    name: Test on minimum supported SDK
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch code from repository
+        uses: actions/checkout@v5
+      - name: Drop the Flutter example
+        run: rm -rf example
+      - uses: dart-lang/setup-dart@v1
+        with:
+          # Keep in step with the lower bound of `environment.sdk` in pubspec.yaml.
+          sdk: '2.19.1'
+      - run: dart pub get
+      - run: dart analyze
+      - run: dart test

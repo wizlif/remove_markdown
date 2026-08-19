@@ -5,26 +5,29 @@ on:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+*'
 
+permissions:
+  contents: read
+
 jobs:
   publish:
     name: 'Publish to pub.dev'
     environment: production
     permissions:
+      # Required for pub.dev authentication via OIDC.
       id-token: write
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      # Checkout repository
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v5
       - name: Update version
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          sed -i 's|version:.*|version: '"${TAG:1}"'|g' pubspec.yaml
+          sed -i "s|^version:.*|version: ${TAG#v}|" pubspec.yaml
       # Setup Dart SDK with JWT token
       - uses: dart-lang/setup-dart@v1
         with:
-          sdk: 2.19.1
-      # Minimal package setup and dry run checks.
+          sdk: stable
       - name: Install dependencies
         run: dart pub get
       - name: Publish - dry run
