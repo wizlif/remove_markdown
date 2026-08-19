@@ -1,5 +1,5 @@
 # ==================================================
-# This is the main worflow for testing and analyzing
+# This is the main workflow for testing and analyzing
 # the code.
 # ==================================================
 
@@ -7,33 +7,72 @@ name: CI
 
 on:
   pull_request:
-    types: [opened, synchronize]
-    branches: 
+    types: [opened, synchronize, reopened]
+    branches:
+      - master
+  push:
+    branches:
       - master
   workflow_dispatch:
 
+# A superseded run tells us nothing, and runner minutes are metered.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
 jobs:
   analyze:
+    name: Analyze and test (stable)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+    steps:
+      - name: Fetch code from repository
+        uses: actions/checkout@v5
+      # The example is a Flutter app; the Dart-only SDK below cannot resolve it.
+      - name: Drop the Flutter example
+        run: rm -rf example
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - run: dart pub get
+      - run: dart format --output=none --set-exit-if-changed .
+      - run: dart analyze
+      - name: Run tests and generate coverage
+        run: |
+          dart test --coverage=./coverage
+          dart pub global activate coverage
+          dart pub global run coverage:format_coverage \
+            --packages=.dart_tool/package_config.json \
+            --report-on=lib --lcov -o ./coverage/lcov.info -i ./coverage
+      # Codecov rejects tokenless uploads, and forks never see the secret.
+      # Skip the upload in those cases instead of failing the whole run.
+      - name: Upload coverage to Codecov
+        if: env.CODECOV_TOKEN != ''
+        uses: codecov/codecov-action@v5
+        with:
+          token: ${{ env.CODECOV_TOKEN }}
+          files: ./coverage/lcov.info
+          fail_ci_if_error: true
+          verbose: true
+
+  compat:
+    name: Test on minimum supported SDK
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Fetch code from repository
-        uses: actions/checkout@v3
-      - run: rm -rf example
+        uses: actions/checkout@v5
+      - name: Drop the Flutter example
+        run: rm -rf example
       - uses: dart-lang/setup-dart@v1
         with:
-          sdk: 2.19.1
+          # Keep in step with the lower bound of `environment.sdk` in pubspec.yaml.
+          sdk: '2.19.1'
       - run: dart pub get
-      - run: dart format --output=none --set-exit-if-changed .
       - run: dart analyze
-      - name: Run test and generate coverrage
-        run: |
-          dart test --coverage=./coverage
-          dart pub global activate coverage
-          dart pub global run coverage:format_coverage --packages=.dart_tool/package_config.json --report-on=lib --lcov -o ./coverage/lcov.info -i ./coverage
-      - name: Upload coverage to codecov
-        uses: codecov/codecov-action@v3
-        with:
-          verbose: true
-          fail_ci_if_error: true
-          file: ./coverage/lcov.info
+      - run: dart test

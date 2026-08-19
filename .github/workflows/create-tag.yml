@@ -5,27 +5,35 @@ on:
     branches:
       - 'releases/**'
 
+permissions:
+  contents: read
+
 jobs:
-    create-tag:
-        if: github.event.created
-        runs-on: ubuntu-latest
+  create-tag:
+    if: github.event.created
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GITHUB_SHORT_REF: ${{ github.ref_name }}
+    steps:
+      - name: Extract version to step variable
+        id: get_version
+        run: |
+          echo "RELEASE_VERSION=$(
+              echo "$GITHUB_SHORT_REF" | rev | cut -d/ -f1 | rev
+              )" >> "$GITHUB_OUTPUT"
+      # A tag pushed with the built-in GITHUB_TOKEN does not start another
+      # workflow, so releasing has to keep using a PAT or publish.yml never fires.
+      - name: Create tag
+        uses: actions/github-script@v8
         env:
-            GITHUB_SHORT_REF: ${{ github.ref_name }}
-        steps:
-            - name: Extract version to step variable
-              id: get_version
-              run: |
-                echo "RELEASE_VERSION=$(
-                    echo $GITHUB_SHORT_REF | rev | cut -d/ -f1 | rev
-                    )" >> $GITHUB_OUTPUT
-            - name: Create tag
-              uses: actions/github-script@v6
-              with:
-                github-token: ${{ secrets.ACCESS_TOKEN }}
-                script: |
-                    github.rest.git.createRef({
-                        owner: context.repo.owner,
-                        repo: context.repo.repo,
-                        ref: 'refs/tags/${{steps.get_version.outputs.RELEASE_VERSION}}',
-                        sha: context.sha
-                    })
+          RELEASE_VERSION: ${{ steps.get_version.outputs.RELEASE_VERSION }}
+        with:
+          github-token: ${{ secrets.ACCESS_TOKEN }}
+          script: |
+            await github.rest.git.createRef({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: `refs/tags/${process.env.RELEASE_VERSION}`,
+              sha: context.sha,
+            })
